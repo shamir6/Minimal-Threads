@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minimal Threads</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Base styles for a clean, minimalist aesthetic */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F9F9F7; /* A soft, premium off-white */
+            color: #1a1a1a;
+        }
+
+        /* Animation for elements fading in on scroll */
+        .reveal {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: opacity 0.8s ease-out, transform 0.8s ease-out;
+        }
+        .reveal.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Navigation link hover effect */
+        .nav-link {
+            position: relative;
+            transition: color 0.3s ease;
+        }
+        .nav-link::after {
+            content: '';
+            position: absolute;
+            width: 0;
+            height: 1px;
+            bottom: -4px;
+            left: 50%;
+            background-color: #1a1a1a;
+            transition: all 0.3s ease;
+        }
+        .nav-link:hover::after {
+            width: 100%;
+            left: 0;
+        }
+
+        /* Styling for the large category titles */
+        .category-title {
+            font-size: 3rem;
+            font-weight: 500;
+        }
+        
+        /* Enhanced product card styling */
+        .product-card {
+            background-color: #FFFFFF;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            transition: transform 0.4s ease, box-shadow 0.4s ease;
+            border: 1px solid #E5E7EB;
+        }
+        .product-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+        }
+        .product-card .product-image-container {
+            overflow: hidden;
+        }
+        .product-card img {
+            transition: transform 0.4s ease;
+        }
+        .product-card:hover img {
+            transform: scale(1.05);
+        }
+
+        /* Modal styling */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 50; opacity: 0; visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.active { opacity: 1; visibility: visible; }
+        .modal-content {
+            background-color: white; padding: 2.5rem; border-radius: 0.5rem;
+            width: 90%; max-width: 900px; max-height: 90vh; overflow-y: auto;
+            transform: scale(0.95) translateY(10px);
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .modal-overlay.active .modal-content { transform: scale(1) translateY(0); }
+
+        /* Buttons for size and color selection */
+        .size-btn, .color-btn { border: 1px solid #D1D5DB; transition: all 0.2s ease; }
+        .size-btn.selected, .color-btn.selected {
+            border-color: #1a1a1a; background-color: #1a1a1a; color: white; font-weight: 500;
+        }
+        .size-btn:hover:not(.selected), .color-btn:hover:not(.selected) { border-color: #9CA3AF; }
+        
+        /* Add to cart button style */
+        .add-to-cart-btn {
+            background-color: #1a1a1a; color: white;
+            transition: background-color 0.3s ease, transform 0.1s ease;
+        }
+        .add-to-cart-btn:hover { background-color: #333333; }
+        .add-to-cart-btn:active { transform: scale(0.98); }
+
+        /* Toast notification */
+        #toast {
+            position: fixed; bottom: -100px; left: 50%;
+            transform: translateX(-50%); background-color: #1a1a1a;
+            color: white; padding: 12px 24px; border-radius: 6px;
+            font-size: 1rem; z-index: 100;
+            transition: bottom 0.5s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        #toast.show { bottom: 30px; }
+        
+        /* Off-canvas Cart Panel */
+        #cart-panel-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0, 0, 0, 0.5); z-index: 60;
+            opacity: 0; visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        #cart-panel-overlay.active { opacity: 1; visibility: visible; }
+        #cart-panel {
+            position: fixed; top: 0; right: -100%;
+            width: 100%; max-width: 450px; height: 100%;
+            background-color: white; z-index: 70;
+            transition: right 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            display: flex; flex-direction: column;
+        }
+        #cart-panel.active { right: 0; }
+
+        /* Checkout Page Styles */
+        #checkout-page {
+             display: none; /* Hidden by default */
+        }
+        /* Style for selected payment option */
+        .payment-option.selected {
+            border-color: #1a1a1a;
+            background-color: #f9fafb;
+            box-shadow: 0 0 0 2px #1a1a1a;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header id="main-header" class="bg-white/80 backdrop-blur-md sticky top-0 z-40 border-b border-gray-200">
+        <div class="container mx-auto px-4">
+            <div class="flex items-center justify-between h-20">
+                <a href="#" class="text-2xl font-bold tracking-tight">Minimal Threads</a>
+                <nav class="hidden md:flex items-center space-x-8">
+                    <a href="#t-shirts" class="nav-link">T-Shirts</a>
+                    <a href="#shirts" class="nav-link">Shirts</a>
+                    <a href="#hoodies" class="nav-link">Hoodies</a>
+                    <a href="#joggers" class="nav-link">Joggers</a>
+                    <a href="#pants" class="nav-link">Pants</a>
+                    <a href="#terry-wear" class="nav-link">Terry Wear</a>
+                </nav>
+                <div id="cart-icon-container" class="flex items-center space-x-1 cursor-pointer">
+                    <a class="p-2 rounded-full hover:bg-gray-100">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+                    </a>
+                    <span id="cart-count" class="text-sm font-medium bg-black text-white rounded-full w-5 h-5 flex items-center justify-center">0</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main id="main-content" class="container mx-auto px-4 pt-16">
+        
+        <section class="grid md:grid-cols-2 gap-8 items-center py-16">
+            <div class="reveal">
+                <h1 class="text-5xl md:text-6xl font-bold mb-4 leading-tight">Timeless Basics, Modern Fit.</h1>
+                <p class="text-lg md:text-xl text-gray-600 max-w-lg mb-8">Premium essentials crafted for the conscious consumer. Designed for everyday wear with timeless cuts and exceptional comfort.</p>
+                <div class="space-x-4">
+                    <a href="#t-shirts" class="bg-black text-white px-8 py-3 rounded-md font-semibold inline-block hover:bg-gray-800 transition-colors">Shop Collection</a>
+                    <a href="#our-story" class="bg-white border border-gray-300 text-black px-8 py-3 rounded-md font-semibold inline-block hover:bg-gray-50 transition-colors">Our Story</a>
+                </div>
+            </div>
+            <div class="reveal">
+                <img src="hero-image.jpg" alt="Minimalist clothing essentials" class="rounded-lg shadow-xl w-full h-auto object-cover aspect-video">
+            </div>
+        </section>
+
+        <div id="product-sections"></div>
+
+        <section id="our-story" class="py-24 text-center max-w-4xl mx-auto reveal">
+            <h2 class="category-title mb-6">Our Story</h2>
+            <p class="text-lg text-gray-700 leading-relaxed mb-4">Minimal Threads was born from a simple idea: create clothing that transcends trends and seasons. We believe that true style lies in the details—in the perfect fit, the quality of fabric, and the craftsmanship of every stitch.</p>
+            <p class="text-lg text-gray-700 leading-relaxed mb-4">Every piece in our collection is thoughtfully designed with both comfort and longevity in mind. We source premium, sustainable materials and work with skilled artisans who share our commitment to excellence.</p>
+            <p class="text-xl font-medium text-gray-800">Because the best wardrobe is one that feels effortless, looks timeless, and makes you feel confident every single day.</p>
+        </section>
+    </main>
+    
+    <div id="checkout-page" class="container mx-auto px-4 py-16">
+        </div>
+
+
+    <footer id="main-footer" class="bg-black text-white mt-16">
+        <div class="container mx-auto px-4 py-16">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+                <div class="md:col-span-2">
+                    <h3 class="text-2xl font-bold mb-4">Minimal Threads</h3>
+                    <p class="text-gray-400 max-w-sm">Premium minimalist clothing designed for those who appreciate quality, sustainability, and timeless style.</p>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-lg mb-4">Shop</h4>
+                    <ul class="space-y-2">
+                        <li><a href="#t-shirts" class="text-gray-400 hover:text-white transition-colors">T-Shirts</a></li>
+                        <li><a href="#shirts" class="text-gray-400 hover:text-white transition-colors">Shirts</a></li>
+                        <li><a href="#hoodies" class="text-gray-400 hover:text-white transition-colors">Hoodies</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="font-semibold text-lg mb-4">Support</h4>
+                    <ul class="space-y-2">
+                        <li><a href="#" class="text-gray-400 hover:text-white transition-colors">Contact Us</a></li>
+                        <li><a href="#" class="text-gray-400 hover:text-white transition-colors">Returns</a></li>
+                        <li><a href="#" class="text-gray-400 hover:text-white transition-colors">Size Guide</a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="mt-12 border-t border-gray-800 pt-8 text-center text-gray-500">
+                <p>&copy; 2025 Minimal Threads. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+
+    <div id="product-modal" class="modal-overlay">
+        <div id="modal-content" class="modal-content relative">
+            </div>
+    </div>
+
+    <div id="cart-panel-overlay"></div>
+    <div id="cart-panel">
+        <div class="p-6 border-b flex justify-between items-center">
+            <h2 class="text-2xl font-semibold">Your Cart</h2>
+            <button id="close-cart-btn" class="text-gray-500 hover:text-black">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+        </div>
+        <div id="cart-items-container" class="flex-grow p-6 overflow-y-auto">
+            </div>
+        <div class="p-6 border-t bg-gray-50">
+            <div class="flex justify-between items-center mb-4">
+                <span class="text-lg font-medium text-gray-700">Subtotal</span>
+                <span id="cart-subtotal" class="text-xl font-semibold">$0.00</span>
+            </div>
+            <button id="checkout-btn" class="w-full py-3 rounded-md font-semibold add-to-cart-btn disabled:bg-gray-400 disabled:cursor-not-allowed">Proceed to Checkout</button>
+        </div>
+    </div>
+
+
+    <div id="toast">Item added to cart!</div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // Product Data
+            const productData = {
+                "t-shirts": {
+                    title: "T-Shirts",
+                    description: "Premium essential tees crafted from the finest organic cotton. Designed for everyday wear with timeless cuts and exceptional comfort.",
+                    items: [ { id: 1, name: "Essential Black Tee", price: 45, image: "product-tshirt.jpg", description: "Our signature essential t-shirt crafted from 100% organic cotton...", colors: ["Black", "White", "Navy"], sizes: ["XS", "S", "M", "L", "XL", "XXL"], features: ["Premium Organic Cotton", "Sustainably sourced materials", "Free shipping on orders over $100"] }, ]
+                },
+                "shirts": {
+                    title: "Shirts",
+                    description: "Refined button-downs that transition seamlessly from work to weekend. Impeccable tailoring meets premium fabrics.",
+                    items: [ { id: 4, name: "Oxford Button-Down", price: 89, image: "product-shirt.jpg", description: "A timeless classic. Our Oxford shirt features a tailored fit...", colors: ["White", "Light Blue", "Pink"], sizes: ["XS", "S", "M", "L", "XL"], features: ["Premium Oxford Fabric", "Sustainably sourced materials"] }, ]
+                },
+                 "hoodies": {
+                    title: "Hoodies",
+                    description: "Elevated comfort in heavyweight French terry. Your new favorite layering piece for any season.",
+                    items: [ { id: 7, name: "Essential Hoodie", price: 98, image: "product-hoodie.jpg", description: "Your new go-to hoodie. Made from heavyweight French terry cotton...", colors: ["Black", "Gray", "Navy", "Forest"], sizes: ["S", "M", "L", "XL", "XXL"], features: ["Premium French Terry Cotton", "Garment-dyed"] }, ]
+                },
+                 "joggers": {
+                    title: "Joggers",
+                    description: "Where comfort meets contemporary style. Premium materials and modern fits for both lounging and living.",
+                    items: [ { id: 10, name: "Premium Joggers", price: 78, image: "product-joggers.jpg", description: "Comfort meets style in these premium joggers...", colors: ["Khaki", "Black", "Gray", "Navy"], sizes: ["XS", "S", "M", "L", "XL"], features: ["Premium Cotton Blend", "Sustainably sourced materials"] }, ]
+                },
+                 "pants": {
+                    title: "Pants",
+                    description: "Versatile bottoms designed with precision. From tailored chinos to relaxed fits, perfect for every occasion.",
+                    items: [ { id: 12, name: "Tailored Chinos", price: 95, image: "product-pants.jpg", description: "The perfect chino. Not too slim, not too wide...", colors: ["Black", "Khaki", "Navy", "Olive"], sizes: ["28", "30", "32", "34", "36"], features: ["Stretch Cotton Twill", "Versatile Staple"] }, ]
+                },
+                 "terry-wear": {
+                    title: "Terry Wear",
+                    description: "Luxuriously soft terry cloth pieces that redefine casual comfort. Elegant enough for any setting.",
+                    items: [ { id: 14, name: "Terry Crewneck", price: 88, image: "product-terry.jpg", description: "Luxuriously soft terry cloth in a classic crewneck silhouette...", colors: ["Gray", "Cream", "Navy"], sizes: ["S", "M", "L", "XL"], features: ["Premium French Terry", "Sustainably sourced materials"] }, ]
+                }
+            };
+
+            // DOM Elements
+            const mainHeader = document.getElementById('main-header');
+            const mainContent = document.getElementById('main-content');
+            const mainFooter = document.getElementById('main-footer');
+            const productSectionsContainer = document.getElementById('product-sections');
+            const modal = document.getElementById('product-modal');
+            const modalContent = document.getElementById('modal-content');
+            const cartCountElement = document.getElementById('cart-count');
+            const toastElement = document.getElementById('toast');
+            const cartPanel = document.getElementById('cart-panel');
+            const cartPanelOverlay = document.getElementById('cart-panel-overlay');
+            const cartItemsContainer = document.getElementById('cart-items-container');
+            const cartSubtotalElement = document.getElementById('cart-subtotal');
+            const closeCartBtn = document.getElementById('close-cart-btn');
+            const cartIconContainer = document.getElementById('cart-icon-container');
+            const checkoutBtn = document.getElementById('checkout-btn');
+            const checkoutPage = document.getElementById('checkout-page');
+            
+            // State
+            let cart = [];
+            let currentProduct = null;
+
+            // --- Product Section Generation ---
+            function generateProductSections() {
+                for (const categoryKey in productData) {
+                    const category = productData[categoryKey];
+                    let sectionHTML = `<section id="${categoryKey.replace(/\s+/g, '-').toLowerCase()}" class="py-16 reveal"><div class="text-center max-w-3xl mx-auto mb-12"><h2 class="category-title mb-4">${category.title}</h2><p class="text-lg text-gray-600">${category.description}</p></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">`;
+                    category.items.forEach(item => {
+                        sectionHTML += `<div class="product-card cursor-pointer reveal" onclick="openModal('${categoryKey}', ${item.id})"><div class="product-image-container"><img src="${item.image}" alt="${item.name}" class="w-full h-auto object-cover aspect-[4/5]"></div><div class="p-6 text-center"><p class="text-sm text-gray-500 mb-1">${category.title}</p><h3 class="text-lg font-semibold">${item.name}</h3><p class="mt-2 text-lg font-medium">$${item.price}</p></div></div>`;
+                    });
+                    sectionHTML += `</div></section>`;
+                    productSectionsContainer.innerHTML += sectionHTML;
+                }
+            }
+            
+            // --- Product Modal Logic ---
+            window.openModal = (categoryKey, itemId) => {
+                const item = productData[categoryKey].items.find(p => p.id === itemId);
+                if (!item) return;
+                currentProduct = item;
+
+                let sizesHTML = item.sizes.map((s, i) => `<button class="size-btn px-4 py-2 rounded-md ${i === 0 ? 'selected' : ''}">${s}</button>`).join('');
+                let colorsHTML = item.colors.map((c, i) => `<button class="color-btn px-4 py-2 rounded-md flex items-center gap-2 ${i === 0 ? 'selected' : ''}"><span class="inline-block w-4 h-4 rounded-full" style="background-color:${c.replace(/\s/g,'').toLowerCase()};border:1px solid #ddd"></span> ${c}</button>`).join('');
+                let featuresHTML = item.features.map(f => `<li class="flex items-center"><svg class="w-5 h-5 text-green-500 mr-2 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg><span>${f}</span></li>`).join('');
+
+                modalContent.innerHTML = `<button onclick="closeModal()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 z-10"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button><div class="grid md:grid-cols-2 gap-8 items-start"><div><img src="${item.image}" alt="${item.name}" class="w-full rounded-md shadow-lg"></div><div><p class="text-sm text-gray-500 mb-1">${productData[categoryKey].title}</p><h2 class="text-3xl font-bold mb-2">${item.name}</h2><p class="text-3xl font-medium mb-4">$${item.price}</p><p class="text-gray-600 leading-relaxed mb-6">${item.description}</p><div class="mb-6"><h4 class="font-semibold mb-2">Select Size</h4><div class="flex flex-wrap gap-2" id="size-selector">${sizesHTML}</div></div><div class="mb-6"><h4 class="font-semibold mb-2">Select Color</h4><div class="flex flex-wrap gap-2" id="color-selector">${colorsHTML}</div></div><ul class="space-y-2 text-gray-700 mb-6">${featuresHTML}</ul><button class="add-to-cart-btn w-full py-3 rounded-md font-semibold" onclick="addToCart()">Add to Cart</button></div></div>`;
+                
+                document.body.style.overflow = 'hidden';
+                modal.classList.add('active');
+                addSelectorListeners('#size-selector .size-btn');
+                addSelectorListeners('#color-selector .color-btn');
+            };
+            window.closeModal = () => {
+                document.body.style.overflow = 'auto';
+                modal.classList.remove('active');
+            };
+            modal.addEventListener('click', (e) => e.target === modal && closeModal());
+            function addSelectorListeners(selector) {
+                document.querySelectorAll(selector).forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        btn.parentElement.querySelectorAll(selector).forEach(s => s.classList.remove('selected'));
+                        btn.classList.add('selected');
+                    });
+                });
+            }
+
+            // --- Cart Logic ---
+            window.addToCart = () => {
+                const size = document.querySelector('#size-selector .selected')?.textContent;
+                const color = document.querySelector('#color-selector .selected')?.textContent.trim();
+                if (!size || !color || !currentProduct) return;
+
+                const cartItemId = `${currentProduct.id}-${size}-${color}`;
+                const existingItem = cart.find(item => item.cartId === cartItemId);
+
+                if (existingItem) existingItem.quantity++;
+                else cart.push({ cartId: cartItemId, id: currentProduct.id, name: currentProduct.name, price: currentProduct.price, image: currentProduct.image, size, color, quantity: 1 });
+                
+                updateCartUI();
+                saveCartToStorage();
+                showToast("Item added to cart!");
+                closeModal();
+            };
+            
+            function updateCartUI() {
+                const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+                cartCountElement.textContent = totalItems;
+                
+                if (cart.length === 0) {
+                    cartItemsContainer.innerHTML = '<p class="text-gray-500 text-center">Your cart is empty.</p>';
+                    checkoutBtn.disabled = true;
+                } else {
+                    cartItemsContainer.innerHTML = cart.map(item => `<div class="flex items-start gap-4 mb-6"><img src="${item.image}" alt="${item.name}" class="w-20 h-24 object-cover rounded-md"><div class="flex-grow"><h4 class="font-semibold">${item.name}</h4><p class="text-sm text-gray-500">${item.size} / ${item.color}</p><p class="text-lg font-medium my-1">$${item.price.toFixed(2)}</p><div class="flex items-center gap-3 mt-2"><button onclick="updateQuantity('${item.cartId}',-1)" class="w-6 h-6 border rounded-full text-lg flex items-center justify-center">-</button><span class="font-medium">${item.quantity}</span><button onclick="updateQuantity('${item.cartId}',1)" class="w-6 h-6 border rounded-full text-lg flex items-center justify-center">+</button></div></div><div class="text-right"><p class="font-semibold text-lg">$${(item.price*item.quantity).toFixed(2)}</p><button onclick="removeFromCart('${item.cartId}')" class="text-sm text-red-500 hover:underline mt-2">Remove</button></div></div>`).join('');
+                    checkoutBtn.disabled = false;
+                }
+                const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+                cartSubtotalElement.textContent = `$${subtotal.toFixed(2)}`;
+            }
+
+            window.updateQuantity = (cartId, change) => {
+                const item = cart.find(i => i.cartId === cartId);
+                if (item) {
+                    item.quantity += change;
+                    if (item.quantity <= 0) removeFromCart(cartId);
+                    else { updateCartUI(); saveCartToStorage(); }
+                }
+            };
+
+            window.removeFromCart = (cartId) => {
+                cart = cart.filter(item => item.cartId !== cartId);
+                updateCartUI();
+                saveCartToStorage();
+            };
+
+            function saveCartToStorage() { localStorage.setItem('minimalThreadsCart', JSON.stringify(cart)); }
+            function loadCartFromStorage() {
+                const storedCart = localStorage.getItem('minimalThreadsCart');
+                if (storedCart) { cart = JSON.parse(storedCart); updateCartUI(); }
+            }
+            function showToast(message) {
+                toastElement.textContent = message;
+                toastElement.classList.add('show');
+                setTimeout(() => toastElement.classList.remove('show'), 3000);
+            }
+
+            // --- Cart Panel Logic ---
+            function openCartPanel() {
+                cartPanel.classList.add('active');
+                cartPanelOverlay.classList.add('active');
+                document.body.style.overflow = 'hidden';
+            }
+            function closeCartPanel() {
+                cartPanel.classList.remove('active');
+                cartPanelOverlay.classList.remove('active');
+                document.body.style.overflow = 'auto';
+            }
+            cartIconContainer.addEventListener('click', openCartPanel);
+            closeCartBtn.addEventListener('click', closeCartPanel);
+            cartPanelOverlay.addEventListener('click', closeCartPanel);
+
+            // --- Checkout Page Logic ---
+            checkoutBtn.addEventListener('click', () => { if (cart.length > 0) showCheckoutPage(); });
+
+            function showCheckoutPage() {
+                closeCartPanel();
+                mainHeader.style.display = 'none';
+                mainContent.style.display = 'none';
+                mainFooter.style.display = 'none';
+                checkoutPage.style.display = 'block';
+                window.scrollTo(0, 0);
+
+                const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+                checkoutPage.innerHTML = `
+                    <div class="text-center mb-12">
+                         <h1 class="text-4xl md:text-5xl font-bold">Checkout</h1>
+                         <a href="#" onclick="hideCheckoutPage(event)" class="text-gray-600 hover:text-black mt-2 inline-block">&larr; Back to Shop</a>
+                    </div>
+                    <div class="grid lg:grid-cols-5 gap-12">
+                        <div class="lg:col-span-3">
+                              <form id="checkout-form">
+                                  <div class="bg-white p-8 rounded-lg border border-gray-200 mb-8">
+                                      <h2 class="text-2xl font-semibold mb-6">Shipping Information</h2>
+                                      <div class="grid sm:grid-cols-2 gap-6">
+                                          <div><label for="name" class="block text-sm font-medium text-gray-700 mb-1">Full Name</label><input type="text" id="name" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black"></div>
+                                          <div><label for="email" class="block text-sm font-medium text-gray-700 mb-1">Email Address</label><input type="email" id="email" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black"></div>
+                                      </div>
+                                      <div class="mt-6"><label for="address" class="block text-sm font-medium text-gray-700 mb-1">Shipping Address</label><textarea id="address" rows="3" required class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-black"></textarea></div>
+                                  </div>
+
+                                  <div class="bg-white p-8 rounded-lg border border-gray-200">
+                                      <h2 class="text-2xl font-semibold mb-6">Payment Method</h2>
+                                      <div class="space-y-4" id="payment-options">
+                                          ${generatePaymentOption('card', 'Credit/Debit Card', true)}
+                                          ${generatePaymentOption('upi', 'UPI', false)}
+                                          ${generatePaymentOption('netbanking', 'Net Banking', false)}
+                                          ${generatePaymentOption('cod', 'Cash on Delivery', false)}
+                                      </div>
+                                      <div id="payment-details" class="mt-6">
+                                          </div>
+                                  </div>
+                              </form>
+                        </div>
+
+                        <div class="lg:col-span-2">
+                              <div class="bg-white p-8 rounded-lg border border-gray-200 sticky top-8">
+                                  <h2 class="text-2xl font-semibold mb-6">Order Summary</h2>
+                                  <div class="space-y-4 max-h-64 overflow-y-auto pr-2">${cart.map(item => `<div class="flex justify-between items-center"><div class="flex items-center gap-4"><img src="${item.image}" class="w-12 h-14 object-cover rounded-md"><div class="text-sm"><p class="font-semibold">${item.name}</p><p class="text-gray-500">Qty: ${item.quantity}</p></div></div><p class="font-medium">$${(item.price*item.quantity).toFixed(2)}</p></div>`).join('')}</div>
+                                  <div class="border-t mt-6 pt-6 space-y-3"><div class="flex justify-between font-medium"><span>Subtotal</span><span>$${subtotal.toFixed(2)}</span></div><div class="flex justify-between font-medium"><span>Shipping</span><span>FREE</span></div><div class="flex justify-between font-bold text-xl mt-2 border-t pt-3"><span>Total</span><span>$${subtotal.toFixed(2)}</span></div></div>
+                                  <button onclick="placeOrder()" class="add-to-cart-btn w-full py-3 mt-8 rounded-md font-semibold">Place Order</button>
+                              </div>
+                        </div>
+                    </div>
+                `;
+                setupPaymentMethodSelection();
+            }
+            
+            function generatePaymentOption(id, label, checked = false) {
+                 return `<label for="${id}" class="payment-option flex items-center p-4 border rounded-lg cursor-pointer transition-all ${checked ? 'selected' : ''}"><input type="radio" name="paymentMethod" id="${id}" value="${id}" class="h-4 w-4 text-black border-gray-300 focus:ring-black" ${checked ? 'checked' : ''}><span class="ml-3 font-medium">${label}</span></label>`;
+            }
+
+            function setupPaymentMethodSelection() {
+                const paymentOptions = document.querySelectorAll('#payment-options input[type="radio"]');
+                const paymentDetailsContainer = document.getElementById('payment-details');
+
+                function updateDetails(selectedValue) {
+                    let detailsHTML = '';
+                    switch (selectedValue) {
+                        case 'card':
+                            detailsHTML = `<div class="space-y-4"><h3 class="font-semibold text-lg">Card Details</h3><div><label for="card_number" class="block text-sm font-medium mb-1">Card Number</label><input type="text" id="card_number" placeholder="0000 0000 0000 0000" required class="w-full px-3 py-2 border rounded-md"></div><div class="grid grid-cols-3 gap-4"><div><label for="card_expiry" class="block text-sm font-medium mb-1">Expiry</label><input type="text" id="card_expiry" placeholder="MM/YY" required class="w-full px-3 py-2 border rounded-md"></div><div><label for="card_cvv" class="block text-sm font-medium mb-1">CVV</label><input type="text" id="card_cvv" placeholder="123" required class="w-full px-3 py-2 border rounded-md"></div></div></div>`;
+                            break;
+                        case 'upi':
+                            detailsHTML = `<div><h3 class="font-semibold text-lg mb-2">Enter UPI ID</h3><label for="upi_id" class="sr-only">UPI ID</label><input type="text" id="upi_id" placeholder="yourname@bank" required class="w-full px-3 py-2 border rounded-md"></div>`;
+                            break;
+                        case 'netbanking':
+                            detailsHTML = `<div><h3 class="font-semibold text-lg mb-2">Select Bank</h3><label for="bank" class="sr-only">Bank</label><select id="bank" class="w-full px-3 py-2 border rounded-md"><option>State Bank of India</option><option>HDFC Bank</option><option>ICICI Bank</option><option>Axis Bank</option></select></div>`;
+                            break;
+                        case 'cod':
+                            detailsHTML = `<div class="bg-gray-100 p-4 rounded-lg text-center text-gray-700">You will pay the total amount in cash upon delivery.</div>`;
+                            break;
+                    }
+                    paymentDetailsContainer.innerHTML = detailsHTML;
+                }
+                
+                paymentOptions.forEach(radio => {
+                    radio.addEventListener('change', (e) => {
+                        document.querySelectorAll('.payment-option').forEach(l => l.classList.remove('selected'));
+                        e.target.closest('label').classList.add('selected');
+                        updateDetails(e.target.value);
+                    });
+                });
+                
+                // Initialize with the default checked option
+                updateDetails(document.querySelector('#payment-options input[type="radio"]:checked').value);
+            }
+
+            window.hideCheckoutPage = (event) => {
+                event.preventDefault();
+                mainHeader.style.display = 'block';
+                mainContent.style.display = 'block';
+                mainFooter.style.display = 'block';
+                checkoutPage.style.display = 'none';
+            };
+
+            window.placeOrder = () => {
+                const form = document.getElementById('checkout-form');
+                if (form.checkValidity()) {
+                    checkoutPage.innerHTML = `<div class="text-center py-24"><svg class="w-20 h-20 text-green-500 mx-auto mb-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg><h2 class="text-4xl font-bold mb-3">Thank You!</h2><p class="text-gray-600 text-lg mb-8">Your order has been placed successfully.</p><a href="#" onclick="location.reload()" class="bg-black text-white px-10 py-4 rounded-md font-semibold inline-block hover:bg-gray-800 transition-colors">Continue Shopping</a></div>`;
+                    cart = [];
+                    saveCartToStorage();
+                    updateCartUI();
+                } else {
+                    form.reportValidity();
+                }
+            };
+
+            // --- Scroll Animation ---
+            function setupScrollAnimations() {
+                const observer = new IntersectionObserver((entries) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('visible');
+                            observer.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.1 });
+                document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+            }
+
+            // --- Initialize ---
+            generateProductSections();
+            loadCartFromStorage();
+            setupScrollAnimations();
+        });
+    </script>
+</body>
+</html>
